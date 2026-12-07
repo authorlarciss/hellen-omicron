@@ -16,12 +16,14 @@ from hellen_omicron.beta.public.project import (
     generate_project,
     read_manifest,
 )
+from hellen_omicron.mu.public import __version__
 
 EPILOG = """домены: hellen-<домен>; роли: alpha, beta, delta, epsilon, gamma, iota, psi"""
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hellen", description=EPILOG)
+    parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
 
     new = sub.add_parser("new", help="создать проект")

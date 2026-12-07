@@ -11,21 +11,20 @@ hellen roles myproject
 
 ## Что создаётся
 
-Проект = домен. Внутри — пакеты-кольца: `alpha` (типы) → `beta` (логика) →
-`delta` (реализации) → `gamma` (поверхности) → `psi` (сборка). Импорт только вниз;
-это проверяет `import-linter`, а не дисциплина.
-
-Генерируется:
+Карта репозитория греческая, и она полная:
 
 ```
-pyproject.toml      # [project] + [tool.hellen] + настройки инструментов
-Makefile            # install/check, обёртки над инструментами
-README.md
-.gitignore          # включая .hellen/
-lambda/README.md   # место для ADR
-src/<пакет>/        # alpha всегда, плюс запрошенная роль
-tests/
+hellen_my/     код: роли alpha…psi, у каждой public/ и _internal/
+tau/           тесты, зеркалят роли
+lambda/        документы и ADR
+eta/           инструменты репозитория
+omega/         релизные артефакты
 ```
+
+Модули каркаса есть всегда: `mu` (версия), `alpha` (типы), `sigma`
+(журналирование), `psi` (сборка). Остальные роли — по запросу. Импорт только
+вниз; `public` не лезет в `_internal` кроме `resolver`; `psi` знает всех, его
+не знает никто. Всё это проверяет `import-linter`, а не договорённость.
 
 ## Манифест
 
@@ -34,7 +33,7 @@ tests/
 name = "hellen-my"
 domain = "my"
 primary_role = "beta"
-roles = ["alpha", "beta"]
+roles = ["alpha", "beta", "psi"]
 provides = []
 consumes = []
 ```
