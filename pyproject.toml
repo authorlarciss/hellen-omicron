@@ -1,0 +1,94 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hellen-omicron"
+dynamic = ["version"]
+description = "hellen-omicron — генератор проектов экосистемы Hellenic"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = []
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["ecosystem", "template", "generator", "architecture"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
+
+[project.scripts]
+hellen = "hellen_omicron.main:main"
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "pytest-asyncio>=0.24",
+    "import-linter>=2.0",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "hellen_omicron.mu.public.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["hellen_omicron*"]
+
+[tool.setuptools.package-data]
+"*" = ["py.typed"]
+
+# Манифест модуля: идентичность, роль, кольцо, интерфейсы.
+# Роли выводятся из дерева и сверяются с этим списком в `hellen check`.
+[tool.hellen]
+name = "hellen-omicron"
+domain = "omicron"
+primary_role = "gamma"
+roles = ["alpha", "beta", "gamma"]
+provides = []
+consumes = []
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = ["src"]
+warn_return_any = true
+warn_unused_ignores = true
+show_error_codes = true
+pretty = true
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+addopts = "-ra -q"
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.importlinter]
+root_package = "hellen_omicron"
+include_external_packages = false
+
+# Кольца: импорт только вниз. gamma (поверхность) видит beta (логику),
+# beta видит alpha (типы), обратное запрещено.
+[[tool.importlinter.contracts]]
+name = "Импорт только вниз по кольцам"
+type = "layers"
+layers = [
+    "hellen_omicron.gamma",
+    "hellen_omicron.beta",
+    "hellen_omicron.alpha",
+]
