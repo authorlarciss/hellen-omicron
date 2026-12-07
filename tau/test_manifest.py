@@ -1,4 +1,4 @@
-"""Манифест: чтение, вывод ролей из дерева, расхождения."""
+"""Манифест: чтение, вывод модулей из дерева, расхождения."""
 
 from __future__ import annotations
 
@@ -8,11 +8,13 @@ import pytest
 
 from hellen_omicron.beta.public.project import (
     ProjectError,
-    derive_roles,
+    derive_modules,
     generate_project,
     manifest_problems,
     read_manifest,
 )
+
+EXPECTED = ("alpha", "beta", "mu", "sigma", "zeta", "psi")
 
 
 def _project(tmp_path: Path, role: str = "beta") -> Path:
@@ -21,16 +23,15 @@ def _project(tmp_path: Path, role: str = "beta") -> Path:
 
 
 def test_manifest_read(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    manifest = read_manifest(root)
+    manifest = read_manifest(_project(tmp_path))
     assert manifest.name == "hellen-probe"
     assert manifest.domain == "probe"
-    assert manifest.roles == ("alpha", "beta", "psi")
+    assert manifest.primary_role == "beta"
+    assert manifest.modules == EXPECTED
 
 
-def test_roles_come_from_tree(tmp_path: Path) -> None:
-    root = _project(tmp_path)
-    assert derive_roles(root) == ("alpha", "beta", "psi")
+def test_modules_come_from_tree(tmp_path: Path) -> None:
+    assert derive_modules(_project(tmp_path)) == tuple(sorted(EXPECTED))
 
 
 def test_manifest_matches_tree(tmp_path: Path) -> None:
@@ -40,14 +41,10 @@ def test_manifest_matches_tree(tmp_path: Path) -> None:
 def test_manifest_divergence_is_reported(tmp_path: Path) -> None:
     root = _project(tmp_path)
     path = root / "pyproject.toml"
-    path.write_text(
-        path.read_text(encoding="utf-8").replace(
-            'roles = ["alpha", "beta", "psi"]', 'roles = ["alpha", "psi"]'
-        ),
-        encoding="utf-8",
-    )
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('"beta", ', ""), encoding="utf-8")
     problems = manifest_problems(root)
-    assert problems and "роли не сходятся" in problems[0]
+    assert problems and "модули не сходятся" in problems[0]
 
 
 def test_missing_manifest(tmp_path: Path) -> None:

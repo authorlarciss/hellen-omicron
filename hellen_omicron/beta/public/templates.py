@@ -2,31 +2,30 @@
 
 Кольцо 2: чистые преобразования контекста в текст, без файловой системы.
 
-Карта репозитория — греческая, и она полная: даже модули, которых в конкретном
-проекте нет, описаны в `lambda/ARCHITECTURE.md`. Каркас всегда один и тот же,
-различается только наполнение.
+Архитектура — модульная, как в BaseLar (ADR-0009 «модуль — не слой»):
+модули независимы, иерархии между ними нет, связи — только через
+`psi/contracts`. Пси — композиционный корень и не следует паттерну
+`public/_internal`: он структурирован по ролям.
 """
 
 from __future__ import annotations
 
-#: Порядок колец снизу вверх: импорт разрешён только вниз по этому списку.
-LAYER_ORDER: tuple[str, ...] = (
-    "mu",
+#: Модули каркаса: есть в каждом проекте.
+ALWAYS: tuple[str, ...] = ("mu", "alpha", "sigma", "zeta", "psi")
+
+#: Модульная роль проекта (одна) плюс запрошенные модули.
+MODULES: tuple[str, ...] = (
     "alpha",
-    "sigma",
-    "iota",
     "beta",
     "delta",
     "epsilon",
     "gamma",
+    "iota",
+    "mu",
+    "sigma",
+    "zeta",
     "psi",
 )
-
-#: Модули каркаса: есть в каждом проекте, независимо от роли.
-ALWAYS: tuple[str, ...] = ("mu", "alpha", "sigma", "psi")
-
-#: Порядок ролей в манифесте (совпадает с Role в alpha).
-ROLE_ORDER: tuple[str, ...] = ("alpha", "beta", "delta", "epsilon", "gamma", "iota", "psi")
 
 GITIGNORE = """# Python
 __pycache__/
@@ -116,12 +115,12 @@ include = ["__PKG__*"]
 [tool.setuptools.package-data]
 "*" = ["py.typed"]
 
-# Манифест модуля: имя = hellen-<домен>, роли сверяются с деревом.
+# Манифест модуля: модули выводятся из дерева и сверяются с этим списком.
 [tool.hellen]
 name = "__DIST__"
 domain = "__DOMAIN__"
 primary_role = "__ROLE__"
-roles = [__ROLES__]
+modules = [__MODULES__]
 provides = []
 consumes = []
 
@@ -153,22 +152,40 @@ asyncio_default_fixture_loop_scope = "function"
 
 __IMPORTLINTER__"""
 
-IMPORTLINTER_SECTION = """
+IMPORTLINTER_HEAD = """
 [tool.importlinter]
 root_package = "__PKG__"
 include_external_packages = false
 """
 
-LAYERS_CONTRACT = """
+INDEPENDENCE = """
 [[tool.importlinter.contracts]]
-name = "Импорт только вниз по кольцам"
-type = "layers"
-layers = [
-__LAYERS__
+name = "Модули независимы"
+type = "independence"
+modules = [
+__MODULES__
 ]
+ignore_imports = [
+__CONTRACT_EDGES__
+]
+unmatched_ignore_imports_alerting = "error"
 """
 
-PUBLIC_CONTRACT = """
+PSI_INTERNAL = """
+[[tool.importlinter.contracts]]
+name = "Psi и main не импортируют _internal напрямую"
+type = "forbidden"
+source_modules = [
+    "__PKG__.psi",
+    "__PKG__.main",
+]
+forbidden_modules = [
+__INTERNAL_MODULES__
+]
+allow_indirect_imports = true
+"""
+
+PUBLIC_INTERNAL = """
 [[tool.importlinter.contracts]]
 name = "Public не импортирует _internal (кроме resolver)"
 type = "forbidden"
@@ -179,8 +196,32 @@ forbidden_modules = [
 __INTERNAL_MODULES__
 ]
 ignore_imports = [
-__RESOLVER_EDGES__
+    "__PKG__.sigma.public.resolver -> __PKG__.sigma._internal.setup",
 ]
+unmatched_ignore_imports_alerting = "error"
+"""
+
+ZETA_INTERNAL = """
+[[tool.importlinter.contracts]]
+name = "Zeta._internal не импортируется никем"
+type = "forbidden"
+source_modules = [
+__ALL_MODULES__
+]
+forbidden_modules = [
+    "__PKG__.zeta._internal",
+]
+"""
+
+MAIN_ONLY_PSI = """
+[[tool.importlinter.contracts]]
+name = "main импортирует только psi"
+type = "forbidden"
+source_modules = ["__PKG__.main"]
+forbidden_modules = [
+__MODULES__
+]
+allow_indirect_imports = true
 """
 
 README = """# __DIST__
@@ -191,18 +232,13 @@ README = """# __DIST__
 
 | Каталог | Что там |
 |---|---|
-| `__PKG__/` | код: роли `alpha`…`psi`, у каждой `public/` и `_internal/` |
-| `tau/` | тесты, зеркалят роли |
+| `__PKG__/` | модули проекта: `alpha`…`psi` |
+| `tau/` | тесты, зеркалят модули |
 | `lambda/` | документы и ADR |
 | `eta/` | инструменты репозитория |
 | `omega/` | релизные артефакты |
 
 Полная карта модулей и правила импорта — `lambda/ARCHITECTURE.md`.
-
-## Роль
-
-`[tool.hellen]` в `pyproject.toml`: основная роль `__ROLE__`. Роли выводятся
-из дерева и сверяются с манифестом командой `hellen check .`.
 
 ## Проверка
 
@@ -216,36 +252,80 @@ ARCHITECTURE = """# Архитектура проекта
 
 ## Модули
 
-Каркас полный: модуль либо есть в проекте, либо его нет, но роль его описана
-здесь. Наличие модуля определяется задачей, а не вкусом.
+Проект состоит из независимых модулей. Каждый модуль — самодостаточная
+единица с публичным API и приватной реализацией. **Иерархии зависимостей
+между модулями нет** (ADR-0009: модуль — не слой).
 
-| Модуль | Что там | Правило |
+| Модуль | Роль |
+|---|---|
+| `alpha` | фундаментальные типы (алфавит проекта) |
+| `beta` | бизнес-логика: процессы, правила |
+| `gamma` | внешнее представление: CLI, HTTP, бот |
+| `delta` | адаптеры: реализации портов |
+| `epsilon` | независимые стабильные сервисы |
+| `zeta` | эксперименты и легаси (особый модуль) |
+| `iota` | утилиты |
+| `sigma` | журналирование и метрики |
+| `mu` | метаданные проекта (версия) |
+| `psi` | композиционный корень: контракты, bootstrap, Application |
+
+Корневые каталоги: `tau` — тесты, `lambda` — документация и ADR,
+`eta` — инструменты разработки, `omega` — сборка и релиз.
+
+## Структура модуля
+
+    __PKG__/<module>/
+    ├── __init__.py      # указатель на public/
+    ├── public/          # публичный API: __init__, types, interfaces, resolver
+    └── _internal/       # приватная реализация
+
+`public/__init__.py` — единственное место, где объявлено, что модуль
+показывает наружу. `_internal/` не упоминается в нём никогда; исключение —
+`public/resolver.py`, которому разрешён доступ к реализации.
+
+## Как модули общаются
+
+**Только через `psi/contracts/<module>.py`.** Модуль не импортирует другой
+модуль напрямую — ни `public`, ни тем более `_internal`. Контракт
+реэкспортирует публичный API модуля, и именно его берут остальные:
+
+    from __PKG__.psi.contracts.alpha import Identity
+
+Это проверяет `import-linter`: контракт `Модули независимы`.
+
+Контракты импортируются **подмодулями**, а не через агрегат:
+`psi/contracts/__init__.py` намеренно пуст, иначе получается цикл
+импортов при первом же обращении.
+
+## Psi — композиционный корень
+
+Psi не следует паттерну `public/_internal`: `public` и `_internal` — две
+половины одной границы, а у psi границы нет. Он структурирован по ролям:
+
+- `psi/contracts/` — публичный API модулей для всех остальных;
+- `psi/bootstrap/` — сборка приложения (публично для `main.py`);
+- `psi/application.py` — базовый `Application`;
+- `psi/context.py` — DI-контейнер;
+- `psi/interfaces.py` — `IApplication`.
+
+Правило: psi знает всех, его не знает никто. Импорт `psi` из модуля —
+ошибка проектирования, а не неудобство.
+
+## Zeta — особый модуль
+
+| Папка | Что содержит | Импортируемо |
 |---|---|---|
-| `alpha` | типы, адреса, провенанс | только объявления; поведения нет |
-| `beta` | логика и доменные процессы | без сети и файлов; чистые функции |
-| `delta` | реализации портов | адаптеры к внешнему миру: файлы, БД, сеть |
-| `epsilon` | тяжёлые независимые сервисы | отдельный процесс, не библиотека |
-| `zeta` | эксперименты | не публикуется, в прод не идёт |
-| `iota` | утилиты | чистые функции без домена |
-| `sigma` | журналирование | настройка логов и доступ к ним |
-| `mu` | метаданные | версия пакета |
-| `psi` | сборка | единственное место, где модули соединяются |
+| `zeta/public/` | легаси, на которое можно ссылаться для отладки | да, через контракт |
+| `zeta/_internal/` | эксперименты, прототипы | **никогда** |
 
-## Правила
-
-1. **Импорт только вниз:** `psi → gamma → epsilon → delta → beta → iota →
-   sigma → alpha → mu`. Обратный импорт запрещён и проверяется `import-linter`.
-2. **`public` не импортирует `_internal`.** Единственное исключение —
-   `public/resolver.py`: там фабрика, которая собирает внутреннюю реализацию.
-3. **`psi` знает всех, его не знает никто.** Если модулю нужен `psi` —
-   это ошибка проектирования, а не неудобство.
-4. **`tau` зеркалит роли:** по каталогу тестов видно, что покрыто.
+Код из `zeta.public` при рефакторинге переносится в `beta`, `delta` или
+`epsilon`, либо удаляется. Zeta — временное пристанище, а не свалка.
 
 ## Чего здесь нет
 
-`alpha` не хранит состояние, `beta` не печатает в консоль, `gamma` не содержит
-логики, `delta` не знает доменных правил. Как только это правило нарушено,
-появляется «второй psi» — и его уже нельзя проверить.
+`alpha` не хранит состояние, `beta` не печатает в консоль, `gamma` не
+содержит логики, `delta` не знает доменных правил. Как только это правило
+нарушено, появляется второй psi — и его уже нельзя проверить.
 """
 
 LAMBDA_README = """# Решения по проекту
@@ -290,7 +370,7 @@ OMEGA_README = """# Релизные артефакты
 Сборка, упаковка, контейнеры, changelog релиза.
 
 `omega/check-wheel.sh` собирает колесо и импортирует пакет **из него**, а не из
-дерева: только так видно, что `py.typed` и прочие данные пакета действительн
+дерева: только так видно, что `py.typed` и прочие данные пакета действительно
 попали в дистрибутив.
 """
 
@@ -302,7 +382,7 @@ rm -rf dist
 uv build --out-dir dist
 wheel=$(ls dist/*.whl | head -1)
 echo "проверяю $wheel"
-uv run --isolated --no-project --with "$wheel" \
+uv run --isolated --no-project --with "$wheel" \\
     python -c "import __PKG__, sys; print(__PKG__.__version__, sys.version.split()[0])"
 """
 
@@ -316,15 +396,52 @@ __version__ = "{version}"
 __all__ = ["__version__"]
 '''
 
-ROLE_INIT = '"""{role}: модуль роли."""\n'
+MODULE_INIT = '"""{module}: модуль проекта."""\n'
 
-ROLE_PUBLIC_INIT = (
-    '"""{role}: публичная поверхность модуля."""\n\nfrom __future__ import annotations\n'
+MODULE_PUBLIC_INIT = (
+    '"""{module}: публичная поверхность модуля."""\n\nfrom __future__ import annotations\n'
 )
 
-ROLE_INTERNAL_INIT = '"""{role}: внутренняя часть модуля. Снаружи не импортируется."""\n'
+MODULE_INTERNAL_INIT = '"""{module}: внутренняя часть модуля. Снаружи не импортируется."""\n'
 
-TYPES = '''"""Типы кольца 0: только объявления, без поведения."""
+ALPHA_PUBLIC_INIT = '''"""Публичный API модуля alpha."""
+
+from __PKG__.alpha.public.types import Identity as Identity
+
+__all__ = ["Identity"]
+'''
+
+SIGMA_PUBLIC_INIT = '''"""Публичный API модуля sigma."""
+
+from __PKG__.sigma.public.api import get_logger as get_logger
+from __PKG__.sigma.public.config import LoggingConfig as LoggingConfig
+from __PKG__.sigma.public.resolver import setup_logging as setup_logging
+
+__all__ = ["LoggingConfig", "get_logger", "setup_logging"]
+'''
+
+BETA_PUBLIC_INIT = '''"""Публичный API модуля beta."""
+
+from __PKG__.beta.public.service import describe as describe
+
+__all__ = ["describe"]
+'''
+
+GAMMA_PUBLIC_INIT = '''"""Публичный API модуля gamma."""
+
+from __PKG__.gamma.public.cli import main as main
+
+__all__ = ["main"]
+'''
+
+IOTA_PUBLIC_INIT = '''"""Публичный API модуля iota."""
+
+from __PKG__.iota.public.text import clamp as clamp
+
+__all__ = ["clamp"]
+'''
+
+ALPHA_TYPES = '''"""Типы кольца объявлений: только данные, без поведения."""
 
 from __future__ import annotations
 
@@ -443,47 +560,139 @@ class LoggingSetup:
 __all__ = ["LoggingSetup"]
 '''
 
-PSI_CONTRACTS = '''"""Контракты между модулями.
+ZETA_PUBLIC = '''"""Легаси, на которое можно ссылаться для отладки.
 
-Единственное место, куда модулю разрешено смотреть «вверх»: если beta нужно
-что-то из gamma, это ошибка слоёв, а не повод импортировать. Здесь живут
-только те контракты, которые действительно пересекают кольца.
+Код отсюда при рефакторинге переносится в beta, delta или epsilon — либо
+удаляется. Это временное пристанище, а не постоянное место.
 """
 
 from __future__ import annotations
 '''
 
-PSI_BOOTSTRAP = '''"""Сборка: единственное место, где модули соединяются."""
+ZETA_INTERNAL_INIT = '''"""Эксперименты и прототипы.
 
-from __future__ import annotations
-
-from dataclasses import dataclass
-
-from __PKG__.sigma.public.config import LoggingConfig
-from __PKG__.sigma.public.resolver import setup_logging
-
-
-@dataclass(frozen=True)
-class Context:
-    """Собранный контекст приложения."""
-
-    logging_level: str
-
-
-def build(level: str = "INFO") -> Context:
-    """Собрать контекст: сейчас это только журналирование."""
-    setup_logging(LoggingConfig(level=level))
-    return Context(logging_level=level)
-
-
-__all__ = ["Context", "build"]
+Никто не импортирует этот модуль — ни другой модуль, ни psi. Если код
+перестал быть экспериментом, он переезжает в public и получает контракт.
+"""
 '''
 
-BETA_SERVICE = '''"""Логика кольца 2: чистые функции без ввода-вывода."""
+PSI_CONTRACTS = '''"""Контракты модулей для остальных.
+
+Импортируются подмодулями: `psi.contracts.alpha`, `psi.contracts.beta`.
+Агрегата здесь нет намеренно: `from . import alpha, beta, ...` в этом файле
+создаёт цикл импортов при первом же обращении из модуля.
+"""
+
+from __future__ import annotations
+'''
+
+PSI_CONTRACT_MODULE = '''"""Контракт {module} для внешнего использования."""
+
+{imports}
+'''
+
+PSI_CONTEXT = '''"""Контекст приложения — DI-контейнер."""
 
 from __future__ import annotations
 
-from __PKG__.alpha.public.types import Identity
+from dataclasses import dataclass, field
+from typing import Any
+
+
+@dataclass
+class Context:
+    """Хранит созданные экземпляры модулей и общие данные."""
+
+    registry: dict[str, Any] = field(default_factory=dict)
+
+    def register(self, name: str, instance: Any) -> None:
+        """Зарегистрировать экземпляр под именем."""
+        self.registry[name] = instance
+
+    def resolve(self, name: str) -> Any:
+        """Получить экземпляр по имени."""
+        if name not in self.registry:
+            raise KeyError(f"'{name}' не зарегистрирован в Context")
+        return self.registry[name]
+'''
+
+PSI_INTERFACES = '''"""Интерфейс приложения."""
+
+from __future__ import annotations
+
+from typing import Protocol
+
+
+class IApplication(Protocol):
+    """Всё, что нужно от приложения: запуск."""
+
+    def run(self) -> None: ...
+'''
+
+PSI_APPLICATION = '''"""Базовая реализация IApplication."""
+
+from __future__ import annotations
+
+__IMPORTS__
+
+logger = get_logger(__name__)
+
+
+class Application:
+    """Приложение с DI-контекстом.
+
+    В конкретном проекте наследуется и переопределяет `run`.
+    """
+
+    def __init__(self, context: Context) -> None:
+        self.context = context
+
+    def run(self, argv: list[str] | None = None) -> int:
+        """Запуск проекта. В каркасе — версия, с модулем gamma — командная строка."""
+        logger.info("application started, version=%s", __version__)
+__CLI_BODY__
+'''
+
+PSI_BOOTSTRAP = '''"""Сборка приложения: единственное место, где модули соединяются."""
+
+from __future__ import annotations
+
+from __PKG__.psi.application import Application
+from __PKG__.psi.context import Context
+from __PKG__.psi.contracts.sigma import LoggingConfig, setup_logging
+
+
+def build_application(level: str = "INFO") -> Application:
+    """Собрать приложение: контекст и журналирование."""
+    context = Context()
+    setup_logging(LoggingConfig(level=level))
+    return Application(context)
+
+
+__all__ = ["build_application"]
+'''
+
+MAIN = '''"""Точка входа."""
+
+from __future__ import annotations
+
+from __PKG__.psi.bootstrap import build_application
+
+
+def main() -> None:
+    """Запустить приложение."""
+    build_application().run()
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+BETA_SERVICE = '''"""Логика модуля: чистые функции без ввода-вывода."""
+
+from __future__ import annotations
+
+from __PKG__.psi.contracts.alpha import Identity
 
 
 def describe(identity: Identity) -> str:
@@ -491,13 +700,13 @@ def describe(identity: Identity) -> str:
     return f"{identity.domain}:{identity.kind}"
 '''
 
-GAMMA_CLI = '''"""Поверхность кольца 4: командная строка. Логики здесь нет."""
+GAMMA_CLI = '''"""Внешнее представление: командная строка. Логики здесь нет."""
 
 from __future__ import annotations
 
 import sys
 
-from __PKG__.mu.public import __version__
+from __PKG__.psi.contracts.mu import __version__
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -514,11 +723,38 @@ if __name__ == "__main__":
     raise SystemExit(main())
 '''
 
-TAU_TYPES = '''"""tau/alpha: типы кольца 0."""
+IOTA_TEXT = '''"""Утилиты: чистые функции без домена."""
 
 from __future__ import annotations
 
-from __PKG__.alpha.public.types import Identity
+
+def clamp(value: int, low: int, high: int) -> int:
+    """Ограничить значение отрезком."""
+    return max(low, min(value, high))
+'''
+
+DELTA_PORT = '''"""Реализации портов: адаптеры к внешнему миру.
+
+Здесь живут файлы, БД, сеть. Доменных правил нет: правила — в beta.
+"""
+
+from __future__ import annotations
+'''
+
+EPSILON_SERVICE = '''"""Независимые стабильные сервисы.
+
+Отдельный процесс, не библиотека: сюда попадает то, что нельзя тащить
+в основной пакет.
+"""
+
+from __future__ import annotations
+'''
+
+TAU_TYPES = '''"""tau/alpha: типы."""
+
+from __future__ import annotations
+
+from __PKG__.psi.contracts.alpha import Identity
 
 
 def test_identity() -> None:
@@ -530,7 +766,7 @@ TAU_VERSION = '''"""tau/mu: версия пакета читается."""
 
 from __future__ import annotations
 
-from __PKG__.mu.public import __version__
+from __PKG__.psi.contracts.mu import __version__
 
 
 def test_version() -> None:
@@ -543,9 +779,7 @@ from __future__ import annotations
 
 import logging
 
-from __PKG__.sigma.public.api import get_logger
-from __PKG__.sigma.public.config import LoggingConfig
-from __PKG__.sigma.public.resolver import setup_logging
+from __PKG__.psi.contracts.sigma import LoggingConfig, get_logger, setup_logging
 
 
 def test_get_logger_without_setup() -> None:
@@ -557,19 +791,22 @@ def test_setup_sets_level() -> None:
     assert logging.getLogger("__PKG__").level == logging.DEBUG
 '''
 
-TAU_PSI = '''"""tau/psi: сборка соединяет модули."""
+TAU_BOOTSTRAP = '''"""tau/psi: сборка соединяет модули."""
 
 from __future__ import annotations
 
-from __PKG__.psi.public.build import build
+import pytest
+
+from __PKG__.psi.bootstrap import build_application
 
 
-def test_build_returns_context() -> None:
-    context = build(level="INFO")
-    assert context.logging_level == "INFO"
+def test_build_returns_application(capsys: pytest.CaptureFixture[str]) -> None:
+    application = build_application()
+    assert application.run(["--version"]) == 0
+    assert capsys.readouterr().out.strip()
 '''
 
-TAU_ROLE = '''"""tau/__ROLE__: публичная поверхность роли импортируется."""
+TAU_MODULE = '''"""tau/__MODULE__: публичная поверхность модуля импортируется."""
 
 from __future__ import annotations
 
@@ -577,23 +814,23 @@ import importlib
 
 
 def test_public_importable() -> None:
-    module = importlib.import_module("__PKG__.__ROLE__.public")
+    module = importlib.import_module("__PKG__.__MODULE__.public")
     assert module.__doc__
 '''
 
-TAU_BETA = '''"""tau/beta: логика кольца 2."""
+TAU_BETA = '''"""tau/beta: логика модуля."""
 
 from __future__ import annotations
 
-from __PKG__.alpha.public.types import Identity
 from __PKG__.beta.public.service import describe
+from __PKG__.psi.contracts.alpha import Identity
 
 
 def test_describe() -> None:
     assert describe(Identity(domain="probe", kind="note")) == "probe:note"
 '''
 
-TAU_GAMMA = '''"""tau/gamma: поверхность кольца 4."""
+TAU_GAMMA = '''"""tau/gamma: внешнее представление."""
 
 from __future__ import annotations
 
@@ -607,40 +844,96 @@ def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
     assert capsys.readouterr().out.strip()
 '''
 
-#: Содержимое модулей, которые генерируются по запросу.
+TAU_IOTA = '''"""tau/iota: утилиты."""
+
+from __future__ import annotations
+
+from __PKG__.iota.public.text import clamp
+
+
+def test_clamp() -> None:
+    assert clamp(5, 0, 3) == 3
+'''
+
+#: Файлы, которые появляются вместе с модулем (сверх каркаса модуля).
 MODULE_FILES: dict[str, dict[str, str]] = {
     "beta": {"beta/public/service.py": BETA_SERVICE},
     "gamma": {"gamma/public/cli.py": GAMMA_CLI},
+    "iota": {"iota/public/text.py": IOTA_TEXT},
+    "delta": {"delta/public/__init__.py": DELTA_PORT},
+    "epsilon": {"epsilon/public/__init__.py": EPSILON_SERVICE},
 }
 
-#: Тесты ролей, у которых есть что проверять.
 MODULE_TESTS: dict[str, dict[str, str]] = {
     "beta": {"tau/beta/test_service.py": TAU_BETA},
     "gamma": {"tau/gamma/test_cli.py": TAU_GAMMA},
+    "iota": {"tau/iota/test_text.py": TAU_IOTA},
 }
+
+#: Что модуль реэкспортирует в контракте psi.
+CONTRACT_EXPORTS: dict[str, tuple[str, ...]] = {
+    "alpha": ("Identity",),
+    "mu": ("__version__",),
+    "sigma": ("LoggingConfig", "get_logger", "setup_logging"),
+    "beta": ("describe",),
+    "gamma": ("main",),
+}
+
+
+def _application(package: str, domain: str, dist: str, modules: list[str]) -> str:
+    """Application.run: с модулем gamma — CLI, без него — версия."""
+    imports = [
+        f"from {package}.psi.context import Context",
+        f"from {package}.psi.contracts.mu import __version__",
+        f"from {package}.psi.contracts.sigma import get_logger",
+    ]
+    if "gamma" in modules:
+        imports.append(f"from {package}.psi.contracts.gamma import main as run_cli")
+        cli_body = "        return run_cli(argv)"
+    else:
+        cli_body = f'        print(f"{dist} {{__version__}}")\n        return 0'
+    text = _fill(PSI_APPLICATION, package, domain, dist)
+    return text.replace("__IMPORTS__", "\n".join(sorted(imports))).replace("__CLI_BODY__", cli_body)
 
 
 def _fill(text: str, package: str, domain: str, dist: str) -> str:
     return text.replace("__PKG__", package).replace("__DOMAIN__", domain).replace("__DIST__", dist)
 
 
-def _layers(modules: list[str], package: str) -> str:
-    ordered = [module for module in reversed(LAYER_ORDER) if module in modules]
-    return ",\n".join(f'    "{package}.{module}"' for module in ordered)
-
-
 def _contracts(modules: list[str], package: str) -> str:
-    """Контракты import-linter: слои и граница public/_internal."""
-    section = IMPORTLINTER_SECTION.replace("__PKG__", package)
-    parts = [section, LAYERS_CONTRACT.replace("__LAYERS__", _layers(modules, package))]
-    public = ",\n".join(f'    "{package}.{module}.public"' for module in modules)
-    internal = ",\n".join(f'    "{package}.{module}._internal"' for module in modules)
-    edges = [f'    "{package}.sigma.public.resolver -> {package}.sigma._internal.setup"']
-    parts.append(
-        PUBLIC_CONTRACT.replace("__PUBLIC_MODULES__", public)
-        .replace("__INTERNAL_MODULES__", internal)
-        .replace("__RESOLVER_EDGES__", ",\n".join(edges))
+    """Контракты import-linter: модули независимы, psi — хаб."""
+    independent = [module for module in MODULES if module in modules and module != "psi"]
+    parts = [IMPORTLINTER_HEAD.replace("__PKG__", package)]
+
+    module_lines = ",\n".join(f'    "{package}.{module}"' for module in independent)
+    edges = ",\n".join(
+        f'    "{package}.psi.contracts.** -> {package}.{module}.**"'
+        for module in independent
+        if CONTRACT_EXPORTS.get(module)
     )
+    parts.append(
+        INDEPENDENCE.replace("__MODULES__", module_lines).replace("__CONTRACT_EDGES__", edges)
+    )
+
+    internal_lines = ",\n".join(f'    "{package}.{module}._internal"' for module in independent)
+    parts.append(
+        PSI_INTERNAL.replace("__PKG__", package).replace("__INTERNAL_MODULES__", internal_lines)
+    )
+
+    public_lines = ",\n".join(f'    "{package}.{module}.public"' for module in independent)
+    parts.append(
+        PUBLIC_INTERNAL.replace("__PKG__", package)
+        .replace("__PUBLIC_MODULES__", public_lines)
+        .replace("__INTERNAL_MODULES__", internal_lines)
+    )
+
+    all_sources = ",\n".join(
+        [f'    "{package}.{module}"' for module in independent]
+        + [f'    "{package}.psi"', f'    "{package}.main"']
+    )
+    parts.append(ZETA_INTERNAL.replace("__PKG__", package).replace("__ALL_MODULES__", all_sources))
+
+    parts.append(MAIN_ONLY_PSI.replace("__PKG__", package).replace("__MODULES__", module_lines))
     return "".join(parts)
 
 
@@ -654,44 +947,49 @@ def render(
     version: str,
 ) -> dict[str, str]:
     """Собрать файлы проекта: путь → содержимое."""
-    roles = ", ".join(f'"{name}"' for name in ROLE_ORDER if name in modules)
+    module_list = ", ".join(f'"{name}"' for name in MODULES if name in modules)
     files: dict[str, str] = {
         "pyproject.toml": _fill(PYPROJECT, package, domain, dist)
         .replace("__ROLE__", role)
-        .replace("__ROLES__", roles)
+        .replace("__MODULES__", module_list)
         .replace("__IMPORTLINTER__", _contracts(modules, package)),
         "Makefile": MAKEFILE,
-        "README.md": _fill(README, package, domain, dist).replace("__ROLE__", role),
+        "README.md": _fill(README, package, domain, dist),
         ".gitignore": GITIGNORE,
         "lambda/README.md": LAMBDA_README,
-        "lambda/ARCHITECTURE.md": ARCHITECTURE,
+        "lambda/ARCHITECTURE.md": _fill(ARCHITECTURE, package, domain, dist),
         "lambda/adr/0000-template.md": ADR_TEMPLATE,
         "eta/README.md": ETA_README,
         "omega/README.md": OMEGA_README,
         "omega/check-wheel.sh": _fill(OMEGA_WHEEL, package, domain, dist),
+        f"{package}/main.py": _fill(MAIN, package, domain, dist),
         f"{package}/__init__.py": _fill(PACKAGE_INIT, package, domain, dist),
         f"{package}/py.typed": "",
-        f"{package}/mu/__init__.py": ROLE_INIT.format(role="mu"),
+        f"{package}/mu/__init__.py": MODULE_INIT.format(module="mu"),
         f"{package}/mu/public/__init__.py": MU_INIT.format(version=version),
-        f"{package}/mu/_internal/__init__.py": ROLE_INTERNAL_INIT.format(role="mu"),
-        f"{package}/alpha/__init__.py": ROLE_INIT.format(role="alpha"),
-        f"{package}/alpha/public/__init__.py": ROLE_PUBLIC_INIT.format(role="alpha"),
-        f"{package}/alpha/public/types.py": TYPES,
-        f"{package}/alpha/_internal/__init__.py": ROLE_INTERNAL_INIT.format(role="alpha"),
-        f"{package}/sigma/__init__.py": ROLE_INIT.format(role="sigma"),
-        f"{package}/sigma/public/__init__.py": ROLE_PUBLIC_INIT.format(role="sigma"),
+        f"{package}/mu/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="mu"),
+        f"{package}/alpha/__init__.py": MODULE_INIT.format(module="alpha"),
+        f"{package}/alpha/public/__init__.py": _fill(ALPHA_PUBLIC_INIT, package, domain, dist),
+        f"{package}/alpha/public/types.py": ALPHA_TYPES,
+        f"{package}/alpha/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="alpha"),
+        f"{package}/sigma/__init__.py": MODULE_INIT.format(module="sigma"),
+        f"{package}/sigma/public/__init__.py": _fill(SIGMA_PUBLIC_INIT, package, domain, dist),
         f"{package}/sigma/public/config.py": _fill(SIGMA_CONFIG, package, domain, dist),
         f"{package}/sigma/public/interfaces.py": _fill(SIGMA_INTERFACES, package, domain, dist),
         f"{package}/sigma/public/api.py": _fill(SIGMA_API, package, domain, dist),
         f"{package}/sigma/public/resolver.py": _fill(SIGMA_RESOLVER, package, domain, dist),
-        f"{package}/sigma/_internal/__init__.py": ROLE_INTERNAL_INIT.format(role="sigma"),
+        f"{package}/sigma/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="sigma"),
         f"{package}/sigma/_internal/setup.py": _fill(SIGMA_SETUP, package, domain, dist),
-        f"{package}/psi/__init__.py": ROLE_INIT.format(role="psi"),
-        f"{package}/psi/public/__init__.py": ROLE_PUBLIC_INIT.format(role="psi"),
-        f"{package}/psi/public/build.py": _fill(PSI_BOOTSTRAP, package, domain, dist),
-        f"{package}/psi/_internal/__init__.py": ROLE_INTERNAL_INIT.format(role="psi"),
+        f"{package}/zeta/__init__.py": MODULE_INIT.format(module="zeta"),
+        f"{package}/zeta/public/__init__.py": ZETA_PUBLIC,
+        f"{package}/zeta/_internal/__init__.py": ZETA_INTERNAL_INIT,
+        f"{package}/psi/__init__.py": MODULE_INIT.format(module="psi"),
         f"{package}/psi/contracts/__init__.py": PSI_CONTRACTS,
-        "tau/__init__.py": '"""Тесты проекта, зеркалят роли."""\n',
+        f"{package}/psi/context.py": PSI_CONTEXT,
+        f"{package}/psi/interfaces.py": PSI_INTERFACES,
+        f"{package}/psi/application.py": _application(package, domain, dist, modules),
+        f"{package}/psi/bootstrap/__init__.py": _fill(PSI_BOOTSTRAP, package, domain, dist),
+        "tau/__init__.py": '"""Тесты проекта, зеркалят модули."""\n',
         "tau/alpha/__init__.py": '"""tau/alpha: типы."""\n',
         "tau/alpha/test_types.py": _fill(TAU_TYPES, package, domain, dist),
         "tau/mu/__init__.py": '"""tau/mu: версия."""\n',
@@ -699,21 +997,56 @@ def render(
         "tau/sigma/__init__.py": '"""tau/sigma: журналирование."""\n',
         "tau/sigma/test_logging.py": _fill(TAU_SIGMA, package, domain, dist),
         "tau/psi/__init__.py": '"""tau/psi: сборка."""\n',
-        "tau/psi/test_bootstrap.py": _fill(TAU_PSI, package, domain, dist),
+        "tau/psi/test_bootstrap.py": _fill(TAU_BOOTSTRAP, package, domain, dist),
     }
+
     for module in modules:
-        if module in {"mu", "alpha", "sigma", "psi"}:
+        if module in {"mu", "alpha", "sigma", "zeta", "psi"}:
             continue
-        files[f"{package}/{module}/__init__.py"] = ROLE_INIT.format(role=module)
-        files[f"{package}/{module}/public/__init__.py"] = ROLE_PUBLIC_INIT.format(role=module)
-        files[f"{package}/{module}/_internal/__init__.py"] = ROLE_INTERNAL_INIT.format(role=module)
-        files[f"tau/{module}/__init__.py"] = f'"""tau/{module}: тесты роли."""\n'
+        files[f"{package}/{module}/__init__.py"] = MODULE_INIT.format(module=module)
+        exports = {
+            "beta": BETA_PUBLIC_INIT,
+            "gamma": GAMMA_PUBLIC_INIT,
+            "iota": IOTA_PUBLIC_INIT,
+        }
+        files[f"{package}/{module}/public/__init__.py"] = (
+            _fill(exports[module], package, domain, dist)
+            if module in exports
+            else MODULE_PUBLIC_INIT.format(module=module)
+        )
+        files[f"{package}/{module}/_internal/__init__.py"] = MODULE_INTERNAL_INIT.format(
+            module=module
+        )
+        files[f"tau/{module}/__init__.py"] = f'"""tau/{module}: тесты модуля."""\n'
         for path, text in MODULE_FILES.get(module, {}).items():
-            files[f"{package}/{path}"] = _fill(text, package, domain, dist)
-        for path, text in MODULE_TESTS.get(module, {}).items():
-            files[path] = _fill(text, package, domain, dist)
-        if module not in MODULE_TESTS:
-            files[f"tau/{module}/test_public.py"] = _fill(TAU_ROLE, package, domain, dist).replace(
-                "__ROLE__", module
+            key = (
+                path
+                if module not in {"delta", "epsilon"}
+                else path.replace("public/__init__.py", "public/__init__.py")
             )
+            files[f"{package}/{key}"] = _fill(text, package, domain, dist)
+
+    for module in modules:
+        if module in {"mu", "alpha", "sigma", "zeta", "psi"}:
+            continue
+        tests = MODULE_TESTS.get(module)
+        if tests:
+            for path, text in tests.items():
+                files[path] = _fill(text, package, domain, dist)
+        else:
+            files[f"tau/{module}/test_public.py"] = _fill(
+                TAU_MODULE, package, domain, dist
+            ).replace("__MODULE__", module)
+
+    for module in modules:
+        exported = CONTRACT_EXPORTS.get(module, ())
+        if not exported:
+            continue
+        imports = "\n".join(
+            f"from {package}.{module}.public import {name} as {name}" for name in exported
+        )
+        files[f"{package}/psi/contracts/{module}.py"] = PSI_CONTRACT_MODULE.format(
+            module=module, imports=imports
+        )
+
     return files

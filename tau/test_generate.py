@@ -14,12 +14,21 @@ def test_generated_files(tmp_path: Path) -> None:
     root = tmp_path / "probe"
     created = generate_project(root, domain="probe", role="beta")
     names = {path.relative_to(root).as_posix() for path in created}
-    assert "pyproject.toml" in names
-    assert ".gitignore" in names
-    assert "hellen_probe/mu/public/__init__.py" in names
-    assert "hellen_probe/alpha/public/types.py" in names
-    assert "hellen_probe/beta/public/__init__.py" in names
-    assert "tau/beta/test_service.py" in names
+    for expected in (
+        "pyproject.toml",
+        ".gitignore",
+        "hellen_probe/main.py",
+        "lambda/ARCHITECTURE.md",
+        "omega/check-wheel.sh",
+        "hellen_probe/mu/public/__init__.py",
+        "hellen_probe/alpha/public/types.py",
+        "hellen_probe/beta/public/service.py",
+        "hellen_probe/sigma/public/resolver.py",
+        "hellen_probe/psi/bootstrap/__init__.py",
+        "hellen_probe/psi/contracts/alpha.py",
+        "tau/beta/test_service.py",
+    ):
+        assert expected in names
 
 
 def test_identity_in_generated_project(tmp_path: Path) -> None:
@@ -28,8 +37,17 @@ def test_identity_in_generated_project(tmp_path: Path) -> None:
     text = (root / "pyproject.toml").read_text(encoding="utf-8")
     assert 'name = "hellen-probe"' in text
     assert "[tool.hellen]" in text
-    assert 'roles = ["alpha", "psi"]' in text
-    assert 'type = "layers"' in text
+    assert 'modules = ["alpha", "mu", "sigma", "zeta", "psi"]' in text
+    assert 'type = "independence"' in text
+
+
+def test_modules_do_not_import_each_other(tmp_path: Path) -> None:
+    """Связи — только через psi.contracts, а не напрямую."""
+    root = tmp_path / "probe"
+    generate_project(root, domain="probe", role="beta")
+    service = (root / "hellen_probe/beta/public/service.py").read_text(encoding="utf-8")
+    assert "hellen_probe.psi.contracts.alpha" in service
+    assert "hellen_probe.alpha" not in service.replace("hellen_probe.psi.contracts.alpha", "")
 
 
 def test_hellen_is_ignored(tmp_path: Path) -> None:

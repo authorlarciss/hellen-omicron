@@ -49,7 +49,7 @@ include = ["hellen_omicron*"]
 name = "hellen-omicron"
 domain = "omicron"
 primary_role = "gamma"
-roles = ["alpha", "beta", "gamma", "psi"]
+modules = ["alpha", "beta", "gamma", "mu", "psi", "sigma", "zeta"]
 provides = []
 consumes = []
 
@@ -85,16 +85,40 @@ include_external_packages = false
 # Кольца: импорт только вниз. gamma (поверхность) видит beta (логику),
 # beta видит alpha (типы), обратное запрещено.
 [[tool.importlinter.contracts]]
-name = "Импорт только вниз по кольцам"
-type = "layers"
-layers = [
-    "hellen_omicron.psi",
-    "hellen_omicron.gamma",
-    "hellen_omicron.beta",
-    "hellen_omicron.sigma",
+name = "Модули независимы"
+type = "independence"
+modules = [
     "hellen_omicron.alpha",
+    "hellen_omicron.beta",
+    "hellen_omicron.gamma",
     "hellen_omicron.mu",
+    "hellen_omicron.sigma",
+    "hellen_omicron.zeta",
 ]
+ignore_imports = [
+    "hellen_omicron.psi.contracts.** -> hellen_omicron.alpha.**",
+    "hellen_omicron.psi.contracts.** -> hellen_omicron.beta.**",
+    "hellen_omicron.psi.contracts.** -> hellen_omicron.gamma.**",
+    "hellen_omicron.psi.contracts.** -> hellen_omicron.mu.**",
+    "hellen_omicron.psi.contracts.** -> hellen_omicron.sigma.**",
+]
+unmatched_ignore_imports_alerting = "error"
+
+[[tool.importlinter.contracts]]
+name = "Psi и main не импортируют _internal напрямую"
+type = "forbidden"
+source_modules = [
+    "hellen_omicron.psi",
+    "hellen_omicron.main",
+]
+forbidden_modules = [
+    "hellen_omicron.alpha._internal",
+    "hellen_omicron.beta._internal",
+    "hellen_omicron.gamma._internal",
+    "hellen_omicron.mu._internal",
+    "hellen_omicron.sigma._internal",
+]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
 name = "Public не импортирует _internal (кроме resolver)"
@@ -104,7 +128,6 @@ source_modules = [
     "hellen_omicron.beta.public",
     "hellen_omicron.gamma.public",
     "hellen_omicron.mu.public",
-    "hellen_omicron.psi.public",
     "hellen_omicron.sigma.public",
 ]
 forbidden_modules = [
@@ -112,9 +135,39 @@ forbidden_modules = [
     "hellen_omicron.beta._internal",
     "hellen_omicron.gamma._internal",
     "hellen_omicron.mu._internal",
-    "hellen_omicron.psi._internal",
     "hellen_omicron.sigma._internal",
 ]
 ignore_imports = [
     "hellen_omicron.sigma.public.resolver -> hellen_omicron.sigma._internal.setup",
 ]
+unmatched_ignore_imports_alerting = "error"
+
+[[tool.importlinter.contracts]]
+name = "Zeta._internal не импортируется никем"
+type = "forbidden"
+source_modules = [
+    "hellen_omicron.alpha",
+    "hellen_omicron.beta",
+    "hellen_omicron.gamma",
+    "hellen_omicron.mu",
+    "hellen_omicron.sigma",
+    "hellen_omicron.psi",
+    "hellen_omicron.main",
+]
+forbidden_modules = [
+    "hellen_omicron.zeta._internal",
+]
+
+[[tool.importlinter.contracts]]
+name = "main импортирует только psi"
+type = "forbidden"
+source_modules = ["hellen_omicron.main"]
+forbidden_modules = [
+    "hellen_omicron.alpha",
+    "hellen_omicron.beta",
+    "hellen_omicron.gamma",
+    "hellen_omicron.mu",
+    "hellen_omicron.sigma",
+    "hellen_omicron.zeta",
+]
+allow_indirect_imports = true

@@ -9,14 +9,15 @@ import argparse
 import sys
 from pathlib import Path
 
-from hellen_omicron.beta.public.check import failed, run_check
-from hellen_omicron.beta.public.project import (
+from hellen_omicron.psi.contracts.beta import (
     ProjectError,
-    derive_roles,
+    derive_modules,
+    failed,
     generate_project,
     read_manifest,
+    run_check,
 )
-from hellen_omicron.mu.public import __version__
+from hellen_omicron.psi.contracts.mu import __version__
 
 EPILOG = """домены: hellen-<домен>; роли: alpha, beta, delta, epsilon, gamma, iota, psi"""
 
@@ -36,8 +37,8 @@ def _parser() -> argparse.ArgumentParser:
     check = sub.add_parser("check", help="проверить проект")
     check.add_argument("path", type=Path, nargs="?", default=Path("."))
 
-    roles = sub.add_parser("roles", help="показать роли из манифеста и из дерева")
-    roles.add_argument("path", type=Path, nargs="?", default=Path("."))
+    modules = sub.add_parser("modules", help="показать модули из манифеста и из дерева")
+    modules.add_argument("path", type=Path, nargs="?", default=Path("."))
     return parser
 
 
@@ -67,22 +68,24 @@ def _cmd_check(args: argparse.Namespace) -> int:
     return 1 if failed(steps) else 0
 
 
-def _cmd_roles(args: argparse.Namespace) -> int:
+def _cmd_modules(args: argparse.Namespace) -> int:
     try:
         manifest = read_manifest(args.path)
-        derived = derive_roles(args.path)
+        derived = derive_modules(args.path)
     except ProjectError as error:
         print(f"ошибка: {error}", file=sys.stderr)
         return 2
-    print(f"манифест:  {', '.join(manifest.roles) or '—'} (основная: {manifest.primary_role})")
+    print(
+        f"манифест:  {', '.join(manifest.modules) or '—'} (основная роль: {manifest.primary_role})"
+    )
     print(f"дерево:    {', '.join(derived) or '—'}")
-    return 0 if tuple(sorted(manifest.roles)) == derived else 1
+    return 0 if tuple(sorted(manifest.modules)) == derived else 1
 
 
 def run(argv: list[str] | None = None) -> int:
     """Точка входа CLI; возвращает код выхода."""
     args = _parser().parse_args(argv)
-    handlers = {"new": _cmd_new, "check": _cmd_check, "roles": _cmd_roles}
+    handlers = {"new": _cmd_new, "check": _cmd_check, "modules": _cmd_modules}
     try:
         return handlers[args.command](args)
     except ProjectError as error:

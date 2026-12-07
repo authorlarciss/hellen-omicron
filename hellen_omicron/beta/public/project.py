@@ -9,8 +9,8 @@ import re
 import tomllib
 from pathlib import Path
 
-from hellen_omicron.alpha.public.manifest import ROLE_ORDER, Manifest
 from hellen_omicron.beta.public import templates
+from hellen_omicron.psi.contracts.alpha import ROLE_ORDER, Manifest
 
 #: Допустимый домен: строчная латиница, цифры, дефис; начинается с буквы.
 DOMAIN_RE = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -33,7 +33,7 @@ def read_manifest(root: Path) -> Manifest:
         name=str(section.get("name", "")),
         domain=str(section.get("domain", "")),
         primary_role=str(section.get("primary_role", "")),
-        roles=tuple(str(item) for item in section.get("roles", ())),
+        modules=tuple(str(item) for item in section.get("modules", ())),
         provides=tuple(str(item) for item in section.get("provides", ())),
         consumes=tuple(str(item) for item in section.get("consumes", ())),
     )
@@ -51,24 +51,26 @@ def package_name(root: Path) -> str:
     return packages[0]
 
 
-def derive_roles(root: Path) -> tuple[str, ...]:
-    """Роли, выведенные из дерева: роль есть, если есть `<роль>/public`."""
+def derive_modules(root: Path) -> tuple[str, ...]:
+    """Модули, выведенные из дерева: каталог с `__init__.py` внутри пакета."""
     base = root / package_name(root)
-    return tuple(role for role in ROLE_ORDER if (base / role / "public").is_dir())
+    found = [
+        item.name
+        for item in base.iterdir()
+        if item.is_dir() and not item.name.startswith("_") and (item / "__init__.py").is_file()
+    ]
+    return tuple(sorted(found))
 
 
 def manifest_problems(root: Path) -> list[str]:
     """Расхождения между манифестом и деревом. Пустой список — всё сходится."""
     manifest = read_manifest(root)
-    derived = derive_roles(root)
+    derived = derive_modules(root)
     problems: list[str] = []
 
-    declared = tuple(role for role in ROLE_ORDER if role in manifest.roles)
-    unknown = [role for role in manifest.roles if role not in ROLE_ORDER]
-    if unknown:
-        problems.append(f"неизвестные роли в манифесте: {unknown}")
+    declared = tuple(sorted(manifest.modules))
     if declared != derived:
-        problems.append(f"роли не сходятся: манифест {list(declared)}, дерево {list(derived)}")
+        problems.append(f"модули не сходятся: манифест {list(declared)}, дерево {list(derived)}")
     if manifest.primary_role not in derived:
         problems.append(f"primary_role {manifest.primary_role!r} отсутствует в дереве")
     if manifest.name != f"hellen-{manifest.domain}":
@@ -95,7 +97,7 @@ def generate_project(
 
     package = f"hellen_{domain.replace('-', '_')}"
     wanted = set(templates.ALWAYS) | {role}
-    modules = [module for module in templates.LAYER_ORDER if module in wanted]
+    modules = [module for module in templates.MODULES if module in wanted]
     files = templates.render(
         dist=f"hellen-{domain}",
         domain=domain,

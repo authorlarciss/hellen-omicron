@@ -26,7 +26,7 @@ class Role(StrEnum):
     PSI = "psi"
 
 
-#: Роли в порядке колец. `mu` и `zeta` ролями не считаются.
+#: Известные роли модулей (для `primary_role`).
 ROLE_ORDER: tuple[str, ...] = tuple(role.value for role in Role)
 
 
@@ -37,6 +37,6 @@ class Manifest:
     name: str
     domain: str
     primary_role: str
-    roles: tuple[str, ...]
+    modules: tuple[str, ...]
     provides: tuple[str, ...] = ()
     consumes: tuple[str, ...] = ()
