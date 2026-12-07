@@ -9,7 +9,7 @@
 ```bash
 hellen new myproject --domain=my --role=beta
 hellen check myproject
-hellen roles myproject
+hellen modules myproject
 ```
 
 ## Что создаётся
@@ -25,8 +25,8 @@ omega/         релизные артефакты
 ```
 
 Каркас полный: все десять модулей есть всегда, как в BaseLar. Роль проекта
-(`--role`) задаёт `primary_role` в манифесте и решает, что наполняется
-примером, — но не состав модулей: проект с одним модулем некуда расширять.
+(`--role`) задаёт только `primary_role` в манифесте — состав модулей от неё
+не зависит: проект с одним модулем некуда расширять.
 
 Модули **независимы**: иерархии между ними нет, связи — только через
 `psi/contracts/<module>.py`. `public` не лезет в `_internal` кроме `resolver`;
@@ -40,13 +40,15 @@ omega/         релизные артефакты
 name = "hellen-my"
 domain = "my"
 primary_role = "beta"
-roles = ["alpha", "beta", "psi"]
+modules = ["alpha", "beta", "delta", "epsilon", "gamma", "iota", "mu", "sigma", "zeta", "psi"]
 provides = []
 consumes = []
 ```
 
-`roles` не назначаются рукой: они выводятся из дерева (наличие `<роль>/public`)
-и сверяются в `hellen check`. Расхождение — провал проверки, а не предупреждение.
+`modules` не назначаются рукой: они выводятся из дерева (каталог роли с
+`__init__.py`) и сверяются в `hellen check`. `primary_role` объявляется
+человеком и проверяется на наличие в дереве. Расхождение — провал проверки,
+а не предупреждение.
 
 ## Проверка
 

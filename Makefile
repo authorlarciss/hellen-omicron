@@ -13,8 +13,8 @@ check:
 	$(HELLEN) check .
 
 fmt:
-	$(RUFF) format src tests
-	$(RUFF) check --fix src tests
+	$(RUFF) format .
+	$(RUFF) check --fix .
 
 types:
 	$(MYPY) .

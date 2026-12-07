@@ -421,7 +421,11 @@ uv run --isolated --no-project --with "$wheel" \\
     python -c "import __PKG__, sys; print(__PKG__.__version__, sys.version.split()[0])"
 """
 
-PACKAGE_INIT = '''"""{dist}: пакет домена `{domain}`."""
+PACKAGE_INIT = '''"""__DIST__: пакет домена `__DOMAIN__`."""
+
+from __PKG__.psi.contracts.mu import __version__ as __version__
+
+__all__ = ["__version__"]
 '''
 
 MU_INIT = '''"""Публичный API модуля mu: версия пакета."""
@@ -813,15 +817,20 @@ def test_identity() -> None:
     assert identity.kind == "note"
 '''
 
-TAU_VERSION = '''"""tau/mu: версия пакета читается."""
+TAU_VERSION = '''"""tau/mu: версия пакета читается из контракта и с корня пакета."""
 
 from __future__ import annotations
 
+import __PKG__
 from __PKG__.psi.contracts.mu import __version__
 
 
 def test_version() -> None:
     assert __version__
+
+
+def test_package_root_exports_version() -> None:
+    assert __PKG__.__version__ == __version__
 '''
 
 TAU_SIGMA = '''"""tau/sigma: журналирование настраивается и работает."""

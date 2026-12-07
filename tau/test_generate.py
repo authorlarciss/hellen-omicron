@@ -61,6 +61,16 @@ def test_hellen_is_ignored(tmp_path: Path) -> None:
     assert ".hellen/" in (root / ".gitignore").read_text(encoding="utf-8")
 
 
+def test_package_init_is_filled_and_exports_version(tmp_path: Path) -> None:
+    """Шаблон не оставляет `{dist}`/`{domain}`, а пакет отдаёт версию."""
+    root = tmp_path / "probe"
+    generate_project(root, domain="probe", role="beta")
+    text = (root / "hellen_probe/__init__.py").read_text(encoding="utf-8")
+    assert "{dist}" not in text
+    assert "{domain}" not in text
+    assert "from hellen_probe.psi.contracts.mu import __version__ as __version__" in text
+
+
 def test_refuses_non_empty_target(tmp_path: Path) -> None:
     root = tmp_path / "probe"
     root.mkdir()
