@@ -14,7 +14,18 @@ from hellen_omicron.beta.public.project import (
     read_manifest,
 )
 
-EXPECTED = ("alpha", "beta", "mu", "sigma", "zeta", "psi")
+EXPECTED = (
+    "alpha",
+    "beta",
+    "delta",
+    "epsilon",
+    "gamma",
+    "iota",
+    "mu",
+    "sigma",
+    "zeta",
+    "psi",
+)
 
 
 def _project(tmp_path: Path, role: str = "beta") -> Path:
@@ -32,6 +43,15 @@ def test_manifest_read(tmp_path: Path) -> None:
 
 def test_modules_come_from_tree(tmp_path: Path) -> None:
     assert derive_modules(_project(tmp_path)) == tuple(sorted(EXPECTED))
+
+
+def test_role_does_not_change_skeleton(tmp_path: Path) -> None:
+    """Роль влияет на primary_role, а не на состав модулей."""
+    alpha = read_manifest(_project(tmp_path / "a", role="alpha"))
+    gamma = read_manifest(_project(tmp_path / "g", role="gamma"))
+    assert alpha.modules == gamma.modules == EXPECTED
+    assert alpha.primary_role == "alpha"
+    assert gamma.primary_role == "gamma"
 
 
 def test_manifest_matches_tree(tmp_path: Path) -> None:

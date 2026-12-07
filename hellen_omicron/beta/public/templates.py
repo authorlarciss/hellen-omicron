@@ -10,9 +10,6 @@
 
 from __future__ import annotations
 
-#: Модули каркаса: есть в каждом проекте.
-ALWAYS: tuple[str, ...] = ("mu", "alpha", "sigma", "zeta", "psi")
-
 #: Модульная роль проекта (одна) плюс запрошенные модули.
 MODULES: tuple[str, ...] = (
     "alpha",
@@ -26,6 +23,9 @@ MODULES: tuple[str, ...] = (
     "zeta",
     "psi",
 )
+
+#: Модули каркаса: есть в каждом проекте, как в BaseLar.
+ALWAYS: tuple[str, ...] = MODULES
 
 GITIGNORE = """# Python
 __pycache__/
@@ -560,6 +560,22 @@ class LoggingSetup:
 __all__ = ["LoggingSetup"]
 '''
 
+DELTA_PUBLIC = '''"""Реализации портов: адаптеры к внешнему миру.
+
+Файлы, БД, сеть. Доменных правил здесь нет — правила в beta.
+"""
+
+from __future__ import annotations
+'''
+
+EPSILON_PUBLIC = '''"""Независимые стабильные сервисы.
+
+Отдельный процесс, не библиотека: то, что нельзя тащить в основной пакет.
+"""
+
+from __future__ import annotations
+'''
+
 ZETA_PUBLIC = '''"""Легаси, на которое можно ссылаться для отладки.
 
 Код отсюда при рефакторинге переносится в beta, delta или epsilon — либо
@@ -880,20 +896,18 @@ CONTRACT_EXPORTS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _application(package: str, domain: str, dist: str, modules: list[str]) -> str:
-    """Application.run: с модулем gamma — CLI, без него — версия."""
+def _application(package: str, domain: str, dist: str) -> str:
+    """Application.run: версия и командная строка (модуль gamma есть всегда)."""
     imports = [
         f"from {package}.psi.context import Context",
+        f"from {package}.psi.contracts.gamma import main as run_cli",
         f"from {package}.psi.contracts.mu import __version__",
         f"from {package}.psi.contracts.sigma import get_logger",
     ]
-    if "gamma" in modules:
-        imports.append(f"from {package}.psi.contracts.gamma import main as run_cli")
-        cli_body = "        return run_cli(argv)"
-    else:
-        cli_body = f'        print(f"{dist} {{__version__}}")\n        return 0'
     text = _fill(PSI_APPLICATION, package, domain, dist)
-    return text.replace("__IMPORTS__", "\n".join(sorted(imports))).replace("__CLI_BODY__", cli_body)
+    return text.replace("__IMPORTS__", "\n".join(sorted(imports))).replace(
+        "__CLI_BODY__", "        return run_cli(argv)"
+    )
 
 
 def _fill(text: str, package: str, domain: str, dist: str) -> str:
@@ -946,13 +960,19 @@ def render(
     modules: list[str],
     version: str,
 ) -> dict[str, str]:
-    """Собрать файлы проекта: путь → содержимое."""
-    module_list = ", ".join(f'"{name}"' for name in MODULES if name in modules)
+    """Собрать файлы проекта: путь → содержимое.
+
+    Каркас полный: все десять модулей есть всегда (как в BaseLar). Роль
+    проекта влияет на `primary_role` в манифесте, а не на состав модулей —
+    иначе проект с одним модулем некуда расширять.
+    """
+    module_list = ", ".join(f'"{name}"' for name in MODULES)
     files: dict[str, str] = {
+        # --- корень репозитория ---
         "pyproject.toml": _fill(PYPROJECT, package, domain, dist)
         .replace("__ROLE__", role)
         .replace("__MODULES__", module_list)
-        .replace("__IMPORTLINTER__", _contracts(modules, package)),
+        .replace("__IMPORTLINTER__", _contracts(list(MODULES), package)),
         "Makefile": MAKEFILE,
         "README.md": _fill(README, package, domain, dist),
         ".gitignore": GITIGNORE,
@@ -962,16 +982,20 @@ def render(
         "eta/README.md": ETA_README,
         "omega/README.md": OMEGA_README,
         "omega/check-wheel.sh": _fill(OMEGA_WHEEL, package, domain, dist),
-        f"{package}/main.py": _fill(MAIN, package, domain, dist),
+        # --- пакет ---
         f"{package}/__init__.py": _fill(PACKAGE_INIT, package, domain, dist),
         f"{package}/py.typed": "",
+        f"{package}/main.py": _fill(MAIN, package, domain, dist),
+        # mu
         f"{package}/mu/__init__.py": MODULE_INIT.format(module="mu"),
         f"{package}/mu/public/__init__.py": MU_INIT.format(version=version),
         f"{package}/mu/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="mu"),
+        # alpha
         f"{package}/alpha/__init__.py": MODULE_INIT.format(module="alpha"),
         f"{package}/alpha/public/__init__.py": _fill(ALPHA_PUBLIC_INIT, package, domain, dist),
         f"{package}/alpha/public/types.py": ALPHA_TYPES,
         f"{package}/alpha/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="alpha"),
+        # sigma
         f"{package}/sigma/__init__.py": MODULE_INIT.format(module="sigma"),
         f"{package}/sigma/public/__init__.py": _fill(SIGMA_PUBLIC_INIT, package, domain, dist),
         f"{package}/sigma/public/config.py": _fill(SIGMA_CONFIG, package, domain, dist),
@@ -980,65 +1004,64 @@ def render(
         f"{package}/sigma/public/resolver.py": _fill(SIGMA_RESOLVER, package, domain, dist),
         f"{package}/sigma/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="sigma"),
         f"{package}/sigma/_internal/setup.py": _fill(SIGMA_SETUP, package, domain, dist),
+        # zeta
         f"{package}/zeta/__init__.py": MODULE_INIT.format(module="zeta"),
         f"{package}/zeta/public/__init__.py": ZETA_PUBLIC,
         f"{package}/zeta/_internal/__init__.py": ZETA_INTERNAL_INIT,
+        # delta
+        f"{package}/delta/__init__.py": MODULE_INIT.format(module="delta"),
+        f"{package}/delta/public/__init__.py": DELTA_PUBLIC,
+        f"{package}/delta/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="delta"),
+        # epsilon
+        f"{package}/epsilon/__init__.py": MODULE_INIT.format(module="epsilon"),
+        f"{package}/epsilon/public/__init__.py": EPSILON_PUBLIC,
+        f"{package}/epsilon/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="epsilon"),
+        # iota
+        f"{package}/iota/__init__.py": MODULE_INIT.format(module="iota"),
+        f"{package}/iota/public/__init__.py": _fill(IOTA_PUBLIC_INIT, package, domain, dist),
+        f"{package}/iota/public/text.py": IOTA_TEXT,
+        f"{package}/iota/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="iota"),
+        # beta
+        f"{package}/beta/__init__.py": MODULE_INIT.format(module="beta"),
+        f"{package}/beta/public/__init__.py": _fill(BETA_PUBLIC_INIT, package, domain, dist),
+        f"{package}/beta/public/service.py": _fill(BETA_SERVICE, package, domain, dist),
+        f"{package}/beta/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="beta"),
+        # gamma
+        f"{package}/gamma/__init__.py": MODULE_INIT.format(module="gamma"),
+        f"{package}/gamma/public/__init__.py": _fill(GAMMA_PUBLIC_INIT, package, domain, dist),
+        f"{package}/gamma/public/cli.py": _fill(GAMMA_CLI, package, domain, dist),
+        f"{package}/gamma/_internal/__init__.py": MODULE_INTERNAL_INIT.format(module="gamma"),
+        # psi
         f"{package}/psi/__init__.py": MODULE_INIT.format(module="psi"),
         f"{package}/psi/contracts/__init__.py": PSI_CONTRACTS,
         f"{package}/psi/context.py": PSI_CONTEXT,
         f"{package}/psi/interfaces.py": PSI_INTERFACES,
-        f"{package}/psi/application.py": _application(package, domain, dist, modules),
+        f"{package}/psi/application.py": _application(package, domain, dist),
         f"{package}/psi/bootstrap/__init__.py": _fill(PSI_BOOTSTRAP, package, domain, dist),
+        # --- тесты (tau зеркалит модули) ---
         "tau/__init__.py": '"""Тесты проекта, зеркалят модули."""\n',
-        "tau/alpha/__init__.py": '"""tau/alpha: типы."""\n',
-        "tau/alpha/test_types.py": _fill(TAU_TYPES, package, domain, dist),
-        "tau/mu/__init__.py": '"""tau/mu: версия."""\n',
-        "tau/mu/test_version.py": _fill(TAU_VERSION, package, domain, dist),
-        "tau/sigma/__init__.py": '"""tau/sigma: журналирование."""\n',
-        "tau/sigma/test_logging.py": _fill(TAU_SIGMA, package, domain, dist),
-        "tau/psi/__init__.py": '"""tau/psi: сборка."""\n',
-        "tau/psi/test_bootstrap.py": _fill(TAU_BOOTSTRAP, package, domain, dist),
     }
 
-    for module in modules:
-        if module in {"mu", "alpha", "sigma", "zeta", "psi"}:
-            continue
-        files[f"{package}/{module}/__init__.py"] = MODULE_INIT.format(module=module)
-        exports = {
-            "beta": BETA_PUBLIC_INIT,
-            "gamma": GAMMA_PUBLIC_INIT,
-            "iota": IOTA_PUBLIC_INIT,
-        }
-        files[f"{package}/{module}/public/__init__.py"] = (
-            _fill(exports[module], package, domain, dist)
-            if module in exports
-            else MODULE_PUBLIC_INIT.format(module=module)
-        )
-        files[f"{package}/{module}/_internal/__init__.py"] = MODULE_INTERNAL_INIT.format(
-            module=module
-        )
+    for module in MODULES:
         files[f"tau/{module}/__init__.py"] = f'"""tau/{module}: тесты модуля."""\n'
-        for path, text in MODULE_FILES.get(module, {}).items():
-            key = (
-                path
-                if module not in {"delta", "epsilon"}
-                else path.replace("public/__init__.py", "public/__init__.py")
-            )
-            files[f"{package}/{key}"] = _fill(text, package, domain, dist)
 
-    for module in modules:
-        if module in {"mu", "alpha", "sigma", "zeta", "psi"}:
-            continue
-        tests = MODULE_TESTS.get(module)
-        if tests:
-            for path, text in tests.items():
-                files[path] = _fill(text, package, domain, dist)
-        else:
-            files[f"tau/{module}/test_public.py"] = _fill(
-                TAU_MODULE, package, domain, dist
-            ).replace("__MODULE__", module)
+    files.update(
+        {
+            "tau/alpha/test_types.py": _fill(TAU_TYPES, package, domain, dist),
+            "tau/beta/test_service.py": _fill(TAU_BETA, package, domain, dist),
+            "tau/gamma/test_cli.py": _fill(TAU_GAMMA, package, domain, dist),
+            "tau/iota/test_text.py": _fill(TAU_IOTA, package, domain, dist),
+            "tau/mu/test_version.py": _fill(TAU_VERSION, package, domain, dist),
+            "tau/psi/test_bootstrap.py": _fill(TAU_BOOTSTRAP, package, domain, dist),
+            "tau/sigma/test_logging.py": _fill(TAU_SIGMA, package, domain, dist),
+        }
+    )
+    for module in ("delta", "epsilon", "zeta"):
+        files[f"tau/{module}/test_public.py"] = _fill(TAU_MODULE, package, domain, dist).replace(
+            "__MODULE__", module
+        )
 
-    for module in modules:
+    for module in MODULES:
         exported = CONTRACT_EXPORTS.get(module, ())
         if not exported:
             continue

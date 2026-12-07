@@ -49,7 +49,18 @@ include = ["hellen_omicron*"]
 name = "hellen-omicron"
 domain = "omicron"
 primary_role = "gamma"
-modules = ["alpha", "beta", "gamma", "mu", "psi", "sigma", "zeta"]
+modules = [
+    "alpha",
+    "beta",
+    "delta",
+    "epsilon",
+    "gamma",
+    "iota",
+    "mu",
+    "sigma",
+    "zeta",
+    "psi",
+]
 provides = []
 consumes = []
 
@@ -90,7 +101,10 @@ type = "independence"
 modules = [
     "hellen_omicron.alpha",
     "hellen_omicron.beta",
+    "hellen_omicron.delta",
+    "hellen_omicron.epsilon",
     "hellen_omicron.gamma",
+    "hellen_omicron.iota",
     "hellen_omicron.mu",
     "hellen_omicron.sigma",
     "hellen_omicron.zeta",
@@ -148,7 +162,10 @@ type = "forbidden"
 source_modules = [
     "hellen_omicron.alpha",
     "hellen_omicron.beta",
+    "hellen_omicron.delta",
+    "hellen_omicron.epsilon",
     "hellen_omicron.gamma",
+    "hellen_omicron.iota",
     "hellen_omicron.mu",
     "hellen_omicron.sigma",
     "hellen_omicron.psi",
@@ -165,7 +182,10 @@ source_modules = ["hellen_omicron.main"]
 forbidden_modules = [
     "hellen_omicron.alpha",
     "hellen_omicron.beta",
+    "hellen_omicron.delta",
+    "hellen_omicron.epsilon",
     "hellen_omicron.gamma",
+    "hellen_omicron.iota",
     "hellen_omicron.mu",
     "hellen_omicron.sigma",
     "hellen_omicron.zeta",

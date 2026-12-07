@@ -23,6 +23,10 @@ def test_generated_files(tmp_path: Path) -> None:
         "hellen_probe/mu/public/__init__.py",
         "hellen_probe/alpha/public/types.py",
         "hellen_probe/beta/public/service.py",
+        "hellen_probe/delta/public/__init__.py",
+        "hellen_probe/epsilon/public/__init__.py",
+        "hellen_probe/iota/public/text.py",
+        "hellen_probe/zeta/public/__init__.py",
         "hellen_probe/sigma/public/resolver.py",
         "hellen_probe/psi/bootstrap/__init__.py",
         "hellen_probe/psi/contracts/alpha.py",
@@ -37,7 +41,8 @@ def test_identity_in_generated_project(tmp_path: Path) -> None:
     text = (root / "pyproject.toml").read_text(encoding="utf-8")
     assert 'name = "hellen-probe"' in text
     assert "[tool.hellen]" in text
-    assert 'modules = ["alpha", "mu", "sigma", "zeta", "psi"]' in text
+    modules = '"alpha", "beta", "delta", "epsilon", "gamma", "iota", "mu", "sigma", "zeta", "psi"'
+    assert f"modules = [{modules}]" in text
     assert 'type = "independence"' in text
 
 

@@ -96,8 +96,7 @@ def generate_project(
         raise ProjectError(f"{target} не пуст (--force, чтобы перезаписать)")
 
     package = f"hellen_{domain.replace('-', '_')}"
-    wanted = set(templates.ALWAYS) | {role}
-    modules = [module for module in templates.MODULES if module in wanted]
+    modules = list(templates.ALWAYS)
     files = templates.render(
         dist=f"hellen-{domain}",
         domain=domain,
