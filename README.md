@@ -3,6 +3,9 @@
 Генератор проектов экосистемы Hellenic. Не шаблон, который копируют и чистят, —
 **генератор**: проект создаётся из описания, следов шаблона в нём не остаётся.
 
+Правила экосистемы живут рядом: `../hellen-docs/AGENTS.md` (как не ошибаться),
+`../hellen-docs/HANDOFF.md` (где остановились), `../hellen-docs/CHARTER.md` (почему так).
+
 ```bash
 hellen new myproject --domain=my --role=beta
 hellen check myproject
