@@ -37,7 +37,7 @@ dev = [
 version = { attr = "hellen_omicron.mu.public.__version__" }
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["."]
 include = ["hellen_omicron*"]
 
 [tool.setuptools.package-data]
@@ -56,7 +56,7 @@ consumes = []
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["src", "tests"]
+src = [".", "tau"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM"]
@@ -64,7 +64,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "C4", "SIM"]
 [tool.mypy]
 python_version = "3.13"
 strict = true
-mypy_path = ["src"]
+mypy_path = ["."]
 warn_return_any = true
 warn_unused_ignores = true
 show_error_codes = true
@@ -73,8 +73,8 @@ pretty = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q"
-testpaths = ["tests"]
-pythonpath = ["src"]
+testpaths = ["tau"]
+pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
@@ -91,4 +91,18 @@ layers = [
     "hellen_omicron.gamma",
     "hellen_omicron.beta",
     "hellen_omicron.alpha",
+]
+
+[[tool.importlinter.contracts]]
+name = "Public не импортирует _internal"
+type = "forbidden"
+source_modules = [
+    "hellen_omicron.alpha.public",
+    "hellen_omicron.beta.public",
+    "hellen_omicron.gamma.public",
+]
+forbidden_modules = [
+    "hellen_omicron.alpha._internal",
+    "hellen_omicron.beta._internal",
+    "hellen_omicron.gamma._internal",
 ]

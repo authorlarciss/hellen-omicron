@@ -40,23 +40,20 @@ def read_manifest(root: Path) -> Manifest:
 
 
 def package_name(root: Path) -> str:
-    """Имя единственного top-level пакета в `src/`."""
-    src = root / "src"
-    if not src.is_dir():
-        raise ProjectError(f"нет каталога {src}")
+    """Имя пакета проекта: единственный каталог `hellen_*` с `__init__.py`."""
     packages = sorted(
         item.name
-        for item in src.iterdir()
-        if item.is_dir() and not item.name.startswith(".") and not item.name.endswith(".egg-info")
+        for item in root.iterdir()
+        if item.is_dir() and item.name.startswith("hellen_") and (item / "__init__.py").is_file()
     )
     if len(packages) != 1:
-        raise ProjectError(f"в src/ ожидался один пакет, найдено: {packages}")
+        raise ProjectError(f"ожидался один пакет hellen_* в корне, найдено: {packages}")
     return packages[0]
 
 
 def derive_roles(root: Path) -> tuple[str, ...]:
     """Роли, выведенные из дерева: роль есть, если есть `<роль>/public`."""
-    base = root / "src" / package_name(root)
+    base = root / package_name(root)
     return tuple(role for role in ROLE_ORDER if (base / role / "public").is_dir())
 
 
@@ -97,7 +94,8 @@ def generate_project(
         raise ProjectError(f"{target} не пуст (--force, чтобы перезаписать)")
 
     package = f"hellen_{domain.replace('-', '_')}"
-    modules = ["alpha"] + ([] if role == "alpha" else [role])
+    wanted = set(templates.ALWAYS) | {role}
+    modules = [module for module in templates.LAYER_ORDER if module in wanted]
     files = templates.render(
         dist=f"hellen-{domain}",
         domain=domain,
@@ -112,5 +110,7 @@ def generate_project(
         path = target / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+        if relative.endswith(".sh"):
+            path.chmod(0o755)
         created.append(path)
     return created

@@ -16,10 +16,10 @@ def test_generated_files(tmp_path: Path) -> None:
     names = {path.relative_to(root).as_posix() for path in created}
     assert "pyproject.toml" in names
     assert ".gitignore" in names
-    assert "src/hellen_probe/mu/public/__init__.py" in names
-    assert "src/hellen_probe/alpha/public/types.py" in names
-    assert "src/hellen_probe/beta/public/__init__.py" in names
-    assert "tests/test_smoke.py" in names
+    assert "hellen_probe/mu/public/__init__.py" in names
+    assert "hellen_probe/alpha/public/types.py" in names
+    assert "hellen_probe/beta/public/__init__.py" in names
+    assert "tau/beta/test_service.py" in names
 
 
 def test_identity_in_generated_project(tmp_path: Path) -> None:
@@ -28,8 +28,8 @@ def test_identity_in_generated_project(tmp_path: Path) -> None:
     text = (root / "pyproject.toml").read_text(encoding="utf-8")
     assert 'name = "hellen-probe"' in text
     assert "[tool.hellen]" in text
-    assert 'roles = ["alpha"]' in text
-    assert "layers" not in text  # одна роль — слоёв нет
+    assert 'roles = ["alpha", "psi"]' in text
+    assert 'type = "layers"' in text
 
 
 def test_hellen_is_ignored(tmp_path: Path) -> None:

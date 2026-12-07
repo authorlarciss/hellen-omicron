@@ -66,8 +66,9 @@ def _run(name: str, argv: tuple[str, ...], root: Path) -> Step:
     if shutil.which(argv[0]) is None:
         return Step(name, "skip", f"{argv[0]} не установлен")
     env = dict(os.environ)
-    src = str(root / "src")
-    env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONPATH"] = str(root) + (
+        os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else ""
+    )
     try:
         result = subprocess.run(
             argv,
