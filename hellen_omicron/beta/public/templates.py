@@ -328,6 +328,41 @@ Psi не следует паттерну `public/_internal`: `public` и `_inter
 нарушено, появляется второй psi — и его уже нельзя проверить.
 """
 
+AGENTS = """# AGENTS — правила проекта
+
+Короткая версия общих правил. Полные — в соседнем `hellen-docs/AGENTS.md`,
+если он есть рядом.
+
+## 1. Модули независимы
+
+`alpha`…`psi` не образуют иерархию: модуль не импортирует другой модуль
+напрямую. Связи — только через `psi/contracts/<module>.py`. Проверяется
+контрактом «Модули независимы» (`import-linter`).
+
+## 2. Каркас полный
+
+Все десять модулей есть всегда. Не удаляй модуль «за ненадобностью»:
+оставь docstring и объясни роль в `lambda/ARCHITECTURE.md`.
+
+## 3. public / _internal
+
+Публичное — через `public/__init__.py` с явным реэкспортом `X as X`.
+Внутреннее — в `_internal/`, снаружи не импортируется. Единственное
+исключение — `public/resolver.py`.
+
+## 4. Тесты зеркалят модули
+
+`tau/<module>/test_*.py`. Новый код — новый тест в каталоге своего модуля.
+
+## 5. Перед словом «готово»
+
+```bash
+make check          # или: hellen check .
+```
+
+Красный прогон — не «мелочь», а незавершённая работа.
+"""
+
 LAMBDA_README = """# Решения по проекту
 
 Сюда пишутся ADR: почему сделано именно так. Один файл — одно решение.
@@ -976,6 +1011,7 @@ def render(
         "Makefile": MAKEFILE,
         "README.md": _fill(README, package, domain, dist),
         ".gitignore": GITIGNORE,
+        "AGENTS.md": AGENTS,
         "lambda/README.md": LAMBDA_README,
         "lambda/ARCHITECTURE.md": _fill(ARCHITECTURE, package, domain, dist),
         "lambda/adr/0000-template.md": ADR_TEMPLATE,
